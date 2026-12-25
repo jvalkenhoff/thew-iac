@@ -16,3 +16,6 @@
 
 - name: Configure root shell environment
   ansible.builtin.import_tasks: root_shell.yml
+
+- name: Configure shell security defaults
+  ansible.builtin.import_tasks: shell_defaults.yml

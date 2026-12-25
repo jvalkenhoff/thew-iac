@@ -1,0 +1,26 @@
+---
+- name: Remove nologin from valid login shells
+  ansible.builtin.lineinfile:
+    path: /etc/shells
+    regexp: '^\s*(?:/usr/sbin|/sbin|/usr/bin|/bin)/nologin\s*$'
+    state: absent
+    backup: true
+
+- name: Ensure login shells file permissions
+  ansible.builtin.file:
+    path: /etc/shells
+    state: file
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Configure interactive shell timeout
+  ansible.builtin.copy:
+    dest: /etc/profile.d/10-tmout.sh
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      TMOUT=900
+      readonly TMOUT
+      export TMOUT
