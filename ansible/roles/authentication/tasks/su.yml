@@ -1,0 +1,24 @@
+---
+- name: Ensure su restriction group exists
+  ansible.builtin.group:
+    name: sugroup
+    state: present
+
+- name: Gather su restriction group information
+  ansible.builtin.getent:
+    database: group
+    key: sugroup
+
+- name: Ensure su restriction group has no listed members
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.getent_group.sugroup[2] | length == 0
+    fail_msg: "sugroup must remain empty to restrict direct su access."
+
+- name: Restrict direct su access to root
+  ansible.builtin.lineinfile:
+    path: /etc/pam.d/su
+    line: 'auth required pam_wheel.so use_uid group=sugroup'
+    insertbefore: '^@include[ \t]+common-auth$'
+    state: present
+    backup: true

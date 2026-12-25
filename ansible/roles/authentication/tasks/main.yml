@@ -19,3 +19,18 @@
 
 - name: Configure shell security defaults
   ansible.builtin.import_tasks: shell_defaults.yml
+
+- name: Configure default user umask
+  ansible.builtin.import_tasks: user_umask.yml
+
+- name: Configure controlled privilege escalation
+  ansible.builtin.import_tasks: sudo.yml
+
+- name: Restrict direct su usage
+  ansible.builtin.import_tasks: su.yml
+
+- name: Protect account and password databases
+  ansible.builtin.import_tasks: account_databases.yml
+
+- name: Secure cron scheduling
+  ansible.builtin.import_tasks: cron.yml

@@ -1,0 +1,41 @@
+---
+- name: Deploy validated sudo policy
+  ansible.builtin.copy:
+    dest: /etc/sudoers
+    owner: root
+    group: root
+    mode: '0440'
+    backup: true
+    validate: /usr/sbin/visudo -cf %s
+    content: |
+      Defaults env_reset
+      Defaults secure_path="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+      # Run elevated commands through a pseudo-terminal.
+      Defaults use_pty
+
+      # Record sudo activity in a dedicated log.
+      Defaults logfile="/var/log/sudo.log"
+
+      # Reauthentication timeout.
+      Defaults timestamp_timeout=15
+
+      root ALL=(ALL:ALL) ALL
+      %sudo ALL=(ALL:ALL) ALL
+
+      @includedir /etc/sudoers.d
+
+- name: Ensure dedicated sudo log exists
+  ansible.builtin.file:
+    path: /var/log/sudo.log
+    state: touch
+    owner: root
+    group: root
+    mode: '0600'
+    access_time: preserve
+    modification_time: preserve
+
+- name: Verify installed sudo configuration
+  ansible.builtin.command:
+    cmd: /usr/sbin/visudo -c
+  changed_when: false

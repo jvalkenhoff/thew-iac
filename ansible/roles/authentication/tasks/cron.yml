@@ -1,0 +1,43 @@
+---
+- name: Ensure cron service is enabled
+  ansible.builtin.systemd_service:
+    name: cron.service
+    enabled: true
+    masked: false
+    state: started
+
+- name: Protect system crontab
+  ansible.builtin.file:
+    path: /etc/crontab
+    state: file
+    owner: root
+    group: root
+    mode: '0600'
+
+- name: Protect system cron directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+  loop:
+    - /etc/cron.hourly
+    - /etc/cron.daily
+    - /etc/cron.weekly
+    - /etc/cron.monthly
+    - /etc/cron.d
+
+- name: Restrict personal crontabs
+  ansible.builtin.copy:
+    dest: /etc/cron.allow
+    content: ''
+    owner: root
+    group: crontab
+    mode: '0640'
+    backup: true
+
+- name: Remove redundant cron deny list
+  ansible.builtin.file:
+    path: /etc/cron.deny
+    state: absent

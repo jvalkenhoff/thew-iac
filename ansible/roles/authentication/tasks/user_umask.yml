@@ -1,0 +1,30 @@
+---
+- name: Deploy default user umask PAM profile
+  ansible.builtin.copy:
+    dest: /usr/share/pam-configs/umask
+    owner: root
+    group: root
+    mode: '0644'
+    backup: true
+    content: |
+      Name: Apply default user umask
+      Default: yes
+      Priority: 1024
+      Session-Type: Additional
+      Session:
+        optional pam_umask.so nousergroups
+
+- name: Reead current PAM session configuration
+  ansible.builtin.slurp:
+    src: /etc/pam.d/common-session
+  register: authentication_common_session
+
+- name: Activate default user umask profile
+  ansible.builtin.command:
+    cmd: pam-auth-update --enable umask
+  environment:
+    DEBIAN_FRONTEND: noninteractive
+  when: >-
+    'pam_umask.so nousergroups' not in
+    (authentication_common_session.content | b64decode)
+  changed_when: true
