@@ -14,7 +14,7 @@
       Session:
         optional pam_umask.so nousergroups
 
-- name: Reead current PAM session configuration
+- name: Read current PAM session configuration
   ansible.builtin.slurp:
     src: /etc/pam.d/common-session
   register: authentication_common_session

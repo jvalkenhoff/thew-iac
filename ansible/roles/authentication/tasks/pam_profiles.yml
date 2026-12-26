@@ -4,72 +4,26 @@
     name: libpam-pwquality
     state: present
 
-- name: Deploy PAM authentication profiles
-  ansible.builtin.copy:
-    dest: "/usr/share/pam-configs/{{ item.name }}"
-    content: "{{ item.content }}"
+- name: Deploy custom PAM profiles
+  ansible.builtin.template:
+    src: "pam-configs/{{ item }}.j2"
+    dest: "/usr/share/pam-configs/{{ item }}"
     owner: root
     group: root
     mode: '0644'
-    backup: true
   loop:
-    - name: faillock
-      content: |
-        Name: Enable pam_faillock to deny access
-        Default: yes
-        Priority: 0
-        Auth-Type: Primary
-        Auth:
-         [default=die] pam_faillock.so authfail
+    - faillock
+    - faillock_notify
+    - pwhistory
+  notify: Update PAM configuration
 
-    - name: faillock_notify
-      content: |
-        Name: Check account lockout before authentication
-        Default: yes
-        Priority: 1024
-        Auth-Type: Primary
-        Auth:
-         required pam_faillock.so preauth
-        Account-Type: Primary
-        Account:
-         required pam_faillock.so
-
-    - name: pwhistory
-      content: |
-        Name: Pwhistory password history checking
-        Default: yes
-        Priority: 1024
-        Password-Type: Primary
-        Password:
-         requisite pam_pwhistory.so remember=24 enforce_for_root use_authtok
-
-    - name: unix
-      content: |
-        Name: Unix authentication
-        Default: yes
-        Priority: 256
-        Auth-Type: Primary
-        Auth:
-         [success=end default=ignore] pam_unix.so try_first_pass
-        Auth-Initial:
-         [success=end default=ignore] pam_unix.so
-        Account-Type: Primary
-        Account:
-         [success=end new_authtok_reqd=done default=ignore] pam_unix.so
-        Account-Initial:
-         [success=end new_authtok_reqd=done default=ignore] pam_unix.so
-        Session-Type: Additional
-        Session:
-         required pam_unix.so
-        Session-Initial:
-         required pam_unix.so
-        Password-Type: Primary
-        Password:
-         [success=end default=ignore] pam_unix.so obscure use_authtok try_first_pass yescrypt
-        Password-Initial:
-         [success=end default=ignore] pam_unix.so obscure yescrypt
-  loop_control:
-    label: "{{ item.name }}"
+- name: Disallow empty passwords in Unix PAM profile
+  ansible.builtin.replace:
+    path: /usr/share/pam-configs/unix
+    regexp: '[ \t]+nullok\b'
+    replace: ''
+    backup: true
+  notify: Update PAM configuration
 
 - name: Read current PAM authentication stacks
   ansible.builtin.slurp:
@@ -100,7 +54,7 @@
           is search('(?m)^password\s+.*pam_pwhistory\.so')
       }}
 
-- name: Acticate PAM authentication profiles
+- name: Activate PAM authentication profiles
   ansible.builtin.command:
     cmd: pam-auth-update --enable unix faillock faillock_notify pwquality pwhistory
   environment:

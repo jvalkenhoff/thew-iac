@@ -1,19 +1,11 @@
 ---
 - name: Configure system account defaults
-  ansible.builtin.lineinfile:
-    path: /etc/login.defs
-    regexp: '^\s*#?\s*{{ item.name }}\s+'
-    line: "{{ item.name }} {{ item.value }}"
-    backup: true
-  loop:
-    - { name: PASS_MAX_DAYS, value: 365 }
-    - { name: PASS_MIN_DAYS, value: 1 }
-    - { name: PASS_WARN_AGE, value: 7 }
-    - { name: LOGIN_RETRIES, value: 5 }
-    - { name: LOGIN_TIMEOUT, value: 60 }
-    - { name: UMASK, value: '027' }
-  loop_control:
-    label: "{{ item.name }}"
+  ansible.builtin.template:
+    src: login.defs.j2
+    dest: /etc/login.defs
+    owner: root
+    group: root
+    mode: '0644'
 
 - name: Configure default account inactivity period
   ansible.builtin.lineinfile:

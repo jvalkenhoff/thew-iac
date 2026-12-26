@@ -1,0 +1,64 @@
+# Mail
+MAIL_DIR        /var/mail
+
+# Logging
+FAILLOG_ENAB           yes
+LOG_UNKFAIL_ENAB       no
+LOG_OK_LOGINS          no
+SYSLOG_SU_ENAB         yes
+SYSLOG_SG_ENAB         yes
+FTMP_FILE              /var/log/btmp
+
+# Login behavior
+LOGIN_RETRIES          {{ authentication_login_retries }}
+LOGIN_TIMEOUT          {{ authentication_login_timeout }}
+HUSHLOGIN_FILE         .hushlogin
+DEFAULT_HOME           no
+
+# Environment
+ENV_SUPATH     PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ENV_PATH       PATH=/usr/local/bin:/usr/bin:/bin:/usr/local/games:/usr/games
+
+# Terminal settings
+TTYGROUP       tty
+TTYPERM        0600
+ERASECHAR      0177
+KILLCHAR       025
+
+# User/group ID ranges
+UID_MIN                  {{ authentication_id_min }}
+UID_MAX                  {{ authentication_id_max}}
+SYS_UID_MIN              {{ authentication_sys_id_min }}
+SYS_UID_MAX              {{ authentication_sys_id_max }}
+
+GID_MIN                  {{ authentication_id_min }}
+GID_MAX                  {{ authentication_id_max}}
+SYS_GID_MIN              {{ authentication_sys_id_min }}
+SYS_GID_MAX              {{ authentication_sys_id_max }}
+
+# Subordinate ID ranges
+SUB_UID_MIN             100000
+SUB_UID_MAX          600100000
+SUB_UID_COUNT            65536
+
+SUB_GID_MIN             100000
+SUB_GID_MAX          600100000
+SUB_GID_COUNT            65536
+
+# Password aging
+PASS_MAX_DAYS             {{ authentication_pass_max_days }}
+PASS_MIN_DAYS             {{ authentication_pass_min_days }}
+PASS_WARN_AGE             {{ authentication_pass_warn_age }}
+
+# Password hashing
+ENCRYPT_METHOD        SHA512
+
+# Default permissions
+UMASK                  {{ authentication_umask }}
+
+# User/group behavior
+USERGROUPS_ENAB       yes
+
+# chfn restrictions
+# r = room number, w = work phone, h = home phone
+CHFN_RESTRICT         rwh
