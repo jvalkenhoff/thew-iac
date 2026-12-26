@@ -1,4 +1,7 @@
 ---
 - name: Update PAM configuration
   ansible.builtin.command:
-    cmd: pam-auth-update --enable unix faillock faillock_notify pwhistory
+    cmd: pam-auth-update --enable unix faillock faillock_notify pwquality pwhistory umask
+  environment:
+    DEBIAN_FRONTEND: noninteractive
+  changed_when: true
