@@ -1,3 +1,6 @@
 ---
 - name: Configure GRUB authentication
   ansible.builtin.import_tasks: grub.yml
+
+- name: Activate GRUB authentication
+  ansible.builtin.import_tasks: grub_activate.yml

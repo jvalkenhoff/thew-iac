@@ -1,0 +1,82 @@
+---
+- name: Read GRUB Linux menu generator
+  ansible.builtin.slurp:
+    src: /etc/grub.d/10_linux
+  register: bootstrap_grub_linux_source
+
+- name: Verify supported GRUB Linux menu format
+  ansible.builtin.assert:
+    that:
+      - >-
+        (
+          bootstrap_grub_linux_source.content | b64decode |
+          regex_findall('(?m)^CLASS="--class gnu-linux --class gnu --class os(?: --unrestricted)?"$')
+        ) | length == 1
+    fail_msg: >-
+      Unexpected GRUB CLASS configuration.
+      Inspect /etc/grub.d/10_linux before modifying the bootloader.
+
+- name: Allow normal Linux without authentication
+  ansible.builtin.replace:
+    path: /etc/grub.d/10_linux
+    regexp: '^CLASS="--class gnu-linux --class gnu --class os"$'
+    replace: 'CLASS="--class gnu-linux --class gnu --class os --unrestricted"'
+    backup: true
+  register: bootstrap_grub_linux_update
+
+- name: Read current generated GRUB configuration
+  ansible.builtin.slurp:
+    src: /boot/grub/grub.cfg
+  register: bootstrap_grub_current_config
+  no_log: true
+
+- name: Generate active GRUB configuration when required
+  ansible.builtin.command:
+    cmd: update-grub
+  when: >-
+    bootstrap_grub_linux_update.changed or
+    'set superusers="grubadmin"' not in
+    (bootstrap_grub_current_config.content | b64decode) or
+    'password_pbkdf2 grubadmin ' not in
+    (bootstrap_grub_current_config.content | b64decode) or
+    '--unrestricted' not in
+    (bootstrap_grub_current_config.content | b64decode)
+  changed_when: false
+
+- name: Protect generated GRUB configuration
+  ansible.builtin.file:
+    path: /boot/grub/grub.cfg
+    state: file
+    owner: root
+    group: root
+    mode: '0600'
+
+- name: Check generated GRUB configuration syntax
+  ansible.builtin.command:
+    cmd: grub-script-check /boot/grub/grub.cfg
+  changed_when: false
+
+- name: Read final GRUB configuration
+  ansible.builtin.slurp:
+    src: /boot/grub/grub.cfg
+  register: bootstrap_grub_final_config
+  no_log: true
+
+- name: Verify GRUB authentication and unrestricted boot entries
+  ansible.builtin.assert:
+    that:
+      - >-
+        'set superusers="grubadmin"' in
+        (bootstrap_grub_final_config.content | b64decode)
+      - >-
+        'password_pbkdf2 grubadmin ' in
+        (bootstrap_grub_final_config.content | b64decode)
+      - >-
+        (
+          bootstrap_grub_final_config.content | b64decode |
+          regex_findall('(?m)^menuentry [^\n]*--unrestricted')
+        ) | length > 0
+    fail_msg: >-
+      Generated GRUB configuration is missing required
+      authentication or unrestricted normal boot entries
+  no_log: true
