@@ -1,0 +1,18 @@
+---
+- name: Require GRUB administrator password hash
+  ansible.builtin.assert:
+    that:
+      - bootstrap_grub_password_hash is defined
+      - bootstrap_grub_password_hash is match('^grub\.pbkdf2\.sha512\.')
+    fail_msg: "A valid GRUB PBKDF2 hash must be configured."
+  no_log: true
+
+- name: Deploy GRUB administrator configuration
+  ansible.builtin.template:
+    src: 01_users.j2
+    dest: /etc/grub.d/01_users
+    owner: root
+    group: root
+    mode: '0700'
+    backup: true
+  no_log: true

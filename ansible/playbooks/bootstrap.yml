@@ -1,0 +1,7 @@
+---
+- name: Configure Debian bootstrap setup
+  hosts: lab
+  become: true
+
+  roles:
+    - bootstrap

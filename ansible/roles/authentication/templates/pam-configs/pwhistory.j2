@@ -3,4 +3,4 @@ Default: yes
 Priority: 1024
 Password-Type: Primary
 Password:
-  requisite pam_pwhistory.so remember=24 enforce_for_root use_authtok
+  requisite pam_pwhistory.so remember={{ authentication_password_history }} enforce_for_root use_authtok
