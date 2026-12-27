@@ -4,3 +4,6 @@
 
 - name: Activate GRUB authentication
   ansible.builtin.import_tasks: grub_activate.yml
+
+- name: Blacklist unnecessary network modules
+  ansible.builtin.import_tasks: network_blacklist.yml
