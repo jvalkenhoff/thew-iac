@@ -1,0 +1,50 @@
+---
+- name: Deploy filesystem module backlist
+  ansible.builtin.template:
+    src: fs-blacklist.conf.j2
+    dest: /etc/modprobe.d/fs-blacklist.conf
+    owner: root
+    group: root
+    mode: '0644'
+    backup: true
+
+- name: Inspect currently loaded filesystem modules
+  ansible.builtin.command:
+    cmd: lsmod
+  register: bootstrap_fs_lsmod_before
+  changed_when: false
+  check_mode: false
+
+- name: Unload blocked filesystem modules if currently loaded
+  ansible.builtin.command:
+    argv:
+      - modprobe
+      - -r
+      - "{{ item }}"
+  loop:
+    - cramfs
+    - freevxfs
+    - hfs
+    - hfsplus
+    - jffs2
+    - udf
+  when:
+    - not ansible_check_mode
+    - bootstrap_fs_lsmod_before.stdout is search('(?m)^' ~ item ~ '\s')
+  changed_when: false
+
+- name: Verify loaded filesystem modules
+  ansible.builtin.command:
+    cmd: lsmod
+  register: bootstrap_fs_lsmod_after
+  changed_when: false
+  check_mode: false
+
+- name: Ensure blocked filesystem modules are not loaded
+  ansible.builtin.assert:
+    that:
+      - >-
+        bootstrap_fs_lsmod_after.stdout is not
+        search('(?m)^(cramfs|freevxfs|hfs|hfsplus|jffs2|udf)\s')
+    fail_msg: "One or more filesystem modules are still loaded."
+  when: not ansible_check_mode

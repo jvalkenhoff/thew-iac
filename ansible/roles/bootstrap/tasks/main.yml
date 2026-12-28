@@ -7,3 +7,6 @@
 
 - name: Blacklist unnecessary network modules
   ansible.builtin.import_tasks: network_blacklist.yml
+
+- name: Blacklist unnecessary filesystem modules
+  ansible.builtin.import_tasks: filesystem_blacklist.yml
