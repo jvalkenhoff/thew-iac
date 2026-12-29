@@ -1,0 +1,62 @@
+---
+- name: Deploy process sysctl hardening
+  ansible.builtin.template:
+    src: process-hardening.conf.j2
+    dest: /etc/sysctl.d/process-hardening.conf
+    owner: root
+    group: root
+    mode: '0644'
+    backup: true
+
+- name: Configure core dump resource limits
+  ansible.builtin.template:
+    src: core-dumps.conf.j2
+    dest: /etc/security/limits.d/core-dumps.conf
+    owner: root
+    group: root
+    mode: '0644'
+    backup: true
+
+- name: Gather installed package information
+  ansible.builtin.package_facts:
+    manager: auto
+
+- name: Configure systemd core dump handling when installed
+  ansible.builtin.template:
+    src: coredump.conf.j2
+    dest: /etc/systemd/coredump.conf
+    owner: root
+    group: root
+    mode: '0644'
+    backup: true
+  when: "'systemd-coredump' in ansible_facts.packages"
+
+- name: Inspect active process sysctl values
+  ansible.builtin.command:
+    argv:
+      - sysctl
+      - -n
+      - "{{ item.key }}"
+  loop:
+    - { key: kernel.randomize_va_space, value: '2' }
+    - { key: kernel.yama.ptrace_scope, value: '1' }
+    - { key: fs.suid_dumpable, value: '0' }
+  loop_control:
+    label: "{{ item.key }}"
+  register: runtime_process_sysctl_before
+  changed_when: false
+  check_mode: false
+
+- name: Apply process sysctl values when necessary
+  ansible.builtin.command:
+    argv:
+      - sysctl
+      - -w
+      - "{{ item.item.key }}={{ item.item.value }}"
+  loop: "{{ runtime_process_sysctl_before.results }}"
+  loop_control:
+    label: "{{ item.item.key }}"
+  when:
+    - not ansible_check_mode
+    - (item.stdout | trim) != item.item.value
+  changed_when: false
