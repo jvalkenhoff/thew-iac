@@ -1,0 +1,54 @@
+---
+- name: Install AppArmor packages
+  ansible.builtin.apt:
+    name:
+      - apparmor
+      - apparmor-utils
+    state: present
+
+- name: Ensure GRUB configuration directory exists
+  ansible.builtin.file:
+    path: /etc/default/grub.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Deploy AppArmor GRUB configuration
+  ansible.builtin.template:
+    src: apparmor.cfg.j2
+    dest: /etc/default/grub.d/apparmor.cfg
+    owner: root
+    group: root
+    mode: '0644'
+    backup: true
+  notify: Update GRUB configuration
+
+- name: Apply pending GRUB configuration changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Verify generated GRUB syntax
+  ansible.builtin.command:
+    cmd: grub-script-check /boot/grub/grub.cfg
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Verify AppArmor parameters in generated GRUB entries
+  ansible.builtin.command:
+    argv:
+      - grep
+      - -Eq
+      - '^[[:space:]]*linux[[:space:]]+.*apparmor=1.*security=apparmor'
+      - /boot/grub/grub.cfg
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Verify unrestricted Linux boot entries remain configured
+  ansible.builtin.command:
+    argv:
+      - grep
+      - -Eq
+      - '^menuentry .*--unrestricted'
+      - /boot/grub/grub.cfg
+  changed_when: false
+  when: not ansible_check_mode

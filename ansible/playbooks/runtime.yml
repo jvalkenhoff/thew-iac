@@ -1,0 +1,7 @@
+---
+- name: Configure Debian runtime security
+  hosts: lab
+  become: true
+
+  roles:
+    - runtime

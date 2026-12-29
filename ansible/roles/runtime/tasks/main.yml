@@ -1,0 +1,3 @@
+---
+- name: Configure AppArmor
+  ansible.builtin.import_tasks: apparmor.yml
