@@ -1,0 +1,91 @@
+---
+- name: Deploy network sysctl hardening
+  ansible.builtin.template:
+    src: net-hardening.conf.j2
+    dest: /etc/sysctl.d/net-hardening.conf
+    owner: root
+    group: root
+    mode: '0644'
+    backup: true
+
+- name: Read deployed network sysctl policy
+  ansible.builtin.slurp:
+    src: /etc/sysctl.d/net-hardening.conf
+  register: runtime_network_policy
+  when: not ansible_check_mode
+
+- name: Extract desired network sysctl values
+  ansible.builtin.set_fact:
+    runtime_network_expected: >-
+      {{
+        (runtime_network_policy.content | b64decode)
+        | regex_findall('(?m)^([a-z0-9._]+) *= *([0-9]+) *$')
+      }}
+  when: not ansible_check_mode
+
+- name: Verify network sysctl policy contains settings
+  ansible.builtin.assert:
+    that:
+      - runtime_network_expected | length > 0
+    fail_msg: "No network sysctl settings were found."
+  when: not ansible_check_mode
+
+- name: Inspect active network sysctl values
+  ansible.builtin.command:
+    argv:
+      - sysctl
+      - -n
+      - "{{ item.0 }}"
+  loop: "{{ runtime_network_expected | default([]) }}"
+  loop_control:
+    label: "{{ item.0 }}"
+  register: runtime_network_before
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Identify network sysctl runtime drift
+  ansible.builtin.set_fact:
+    runtime_network_needs_apply: >-
+      {{
+        (runtime_network_needs_apply | default(false) | bool)
+        or
+        ((item.stdout | trim) != item.item.1)
+      }}
+  loop: "{{ runtime_network_before.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item.0 }}"
+  when: not ansible_check_mode
+
+- name: Apply network sysctl policy when needed
+  ansible.builtin.command:
+    argv:
+      - sysctl
+      - -p
+      - /etc/sysctl.d/net-hardening.conf
+  when:
+    - not ansible_check_mode
+    - runtime_network_needs_apply | default(false) | bool
+  changed_when: false
+
+- name: Verify final network sysctl values
+  ansible.builtin.command:
+    argv:
+      - sysctl
+      - -n
+      - "{{ item.0 }}"
+  loop: "{{ runtime_network_expected | default([]) }}"
+  loop_control:
+    label: "{{ item.0 }}"
+  register: runtime_network_after
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Assert network sysctl values match policy
+  ansible.builtin.assert:
+    that:
+      - (item.stdout | trim) == item.item.1
+    fail_msg: "Sysctl {{ item.item.0 }} does not match the policy"
+  loop: "{{ runtime_network_after.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item.0 }}"
+  when: not ansible_check_mode
