@@ -10,3 +10,6 @@
 
 - name: Blacklist unnecessary filesystem modules
   ansible.builtin.import_tasks: filesystem_blacklist.yml
+
+- name: Enable required Kubernetes networking modules
+  ansible.builtin.import_tasks: network_modules.yml
