@@ -1,0 +1,46 @@
+---
+- name: Remove rsyslog
+  ansible.builtin.apt:
+    name: rsyslog
+    state: absent
+    purge: true
+    autoremove: false
+
+- name: Ensure journald configuration directory exists
+  ansible.builtin.file:
+    path: /etc/systemd/journald.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Ensure persistent journal directory exists
+  ansible.builtin.file:
+    path: /var/log/journal
+    state: directory
+    owner: root
+    group: systemd-journal
+    mode: '2755'
+  notify:
+    - Restart journald
+    - Flush journald to persistent storage
+
+- name: Deploy journald configuration
+  ansible.builtin.template:
+    src: 10-node-logging.conf.j2
+    dest: /etc/systemd/journald.conf.d/10-node-logging.conf
+    owner: root
+    group: root
+    mode: '0644'
+    backup: true
+  notify:
+    - Restart journald
+    - Flush journald to persistent storage
+
+- name: Ensure journald is running
+  ansible.builtin.systemd_service:
+    name: systemd-journald.service
+    state: started
+
+- name: Apply pending journald configuration
+  ansible.builtin.meta: flush_handlers

@@ -1,0 +1,14 @@
+[Journal]
+Storage=persistent
+Compress=yes
+Seal=yes
+ForwardToSyslog=no
+
+# Persistent journal retention
+SystemMaxUse=1G
+SystemKeepFree=500M
+MaxRetentionSec=1month
+
+# Temporary journal storage
+RuntimeMaxUse=200M
+RuntimeKeepFree=50M

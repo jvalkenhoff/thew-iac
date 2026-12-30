@@ -1,0 +1,7 @@
+---
+- name: Configure Debian audit and logging
+  hosts: lab
+  become: true
+
+  roles:
+    - logging

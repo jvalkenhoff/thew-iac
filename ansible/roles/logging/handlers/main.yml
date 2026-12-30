@@ -1,0 +1,10 @@
+---
+- name: Restart journald
+  ansible.builtin.systemd_service:
+    name: systemd-journald.service
+    state: restarted
+
+- name: Flush journald to persistent storage
+  ansible.builtin.command:
+    cmd: journalctl --flush
+  changed_when: false
