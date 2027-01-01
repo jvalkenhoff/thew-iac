@@ -1,3 +1,6 @@
 ---
 - name: Configure persistent journal logging
   ansible.builtin.import_tasks: journald.yml
+
+- name: Enable kernel auditing
+  ansible.builtin.import_tasks: auditd.yml

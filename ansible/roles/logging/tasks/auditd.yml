@@ -1,0 +1,121 @@
+---
+- name: Install auditd
+  ansible.builtin.apt:
+    name: auditd
+    state: present
+
+- name: Ensure audit log directory exists
+  ansible.builtin.file:
+    path: /var/log/audit
+    state: directory
+    owner: root
+    group: root
+    mode: '0750'
+
+- name: Enable and start auditd
+  ansible.builtin.systemd_service:
+    name: auditd.service
+    enabled: true
+    state: started
+
+- name: Ensure GRUB drop-in directory exists
+  ansible.builtin.file:
+    path: /etc/default/grub.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Read GRUB Linux menu generator
+  ansible.builtin.slurp:
+    src: /etc/grub.d/10_linux
+  register: logging_grub_linux_source
+
+- name: Verify unattended Linux boot is preserved
+  ansible.builtin.assert:
+    that:
+      - >-
+        (
+          logging_grub_linux_source.content | b64decode |
+          regex_findall('(?m)^CLASS="--class gnu-linux --class gnu --class os --unrestricted"$')
+        ) | length == 1
+    fail_msg: >-
+      GRUB Linux entries are not configured as unrestricted.
+
+- name: Deploy GRUB audit configuration
+  ansible.builtin.template:
+    src: audit.cfg.j2
+    dest: /etc/default/grub.d/audit.cfg
+    owner: root
+    group: root
+    mode: '0644'
+    backup: true
+  notify: Regenerate GRUB for audit parameters
+
+- name: Apply pending GRUB changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Inspect generated GRUB audit parameters
+  ansible.builtin.slurp:
+    src: /boot/grub/grub.cfg
+  register: logging_grub_before
+  no_log: true
+  when: not ansible_check_mode
+
+- name: Regenerate GRUB if audit parameters are missing
+  ansible.builtin.command:
+    cmd: update-grub
+  when:
+    - not ansible_check_mode
+    - >-
+      (
+        logging_grub_before.content | b64decode |
+        regex_findall('(?m)^[ \t]*linux[ \t]+[^\n]*audit=1[^\n]*audit_backlog_limit=8192')
+      ) | length == 0
+  changed_when: false
+
+- name: Protect generated GRUB configuration
+  ansible.builtin.file:
+    path: /boot/grub/grub.cfg
+    state: file
+    owner: root
+    group: root
+    mode: '0600'
+
+- name: Validate generated GRUB syntax
+  ansible.builtin.command:
+    cmd: grub-script-check /boot/grub/grub.cfg
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Read generated GRUB configuration
+  ansible.builtin.slurp:
+    src: /boot/grub/grub.cfg
+  register: logging_grub_config
+  no_log: true
+  when: not ansible_check_mode
+
+- name: Verify audit parameters and GRUB protection
+  ansible.builtin.assert:
+    that:
+      - >-
+        (
+          logging_grub_config.content | b64decode |
+          regex_findall('(?m)^[ \t]*linux[ \t]+[^\n]*audit=1[^\n]*audit_backlog_limit=8192')
+        ) | length > 0
+      - >-
+        'set superusers="grubadmin"' in
+        (logging_grub_config.content | b64decode)
+      - >-
+        'password_pbkdf2 grubadmin ' in
+        (logging_grub_config.content | b64decode)
+      - >-
+        (
+          logging_grub_config.content | b64decode |
+          regex_findall('(?m)^menuentry [^\n]*--unrestricted')
+        ) | length > 0
+    fail_msg: >-
+      Generated GRUB configuration is missing audit
+      parameters or required GRUB security settings.
+  no_log: false
+  when: not ansible_check_mode

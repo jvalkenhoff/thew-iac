@@ -8,3 +8,8 @@
   ansible.builtin.command:
     cmd: journalctl --flush
   changed_when: false
+
+- name: Regenerate GRUB for audit parameters
+  ansible.builtin.command:
+    cmd: update-grub
+  changed_when: false
