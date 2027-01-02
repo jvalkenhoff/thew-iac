@@ -1,0 +1,107 @@
+---
+- name: Ensure temporary binaries directory exists
+  ansible.builtin.file:
+    path: "{{ containerd_download_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+
+- name: Ensure containerd version extraction directory exists
+  ansible.builtin.file:
+    path: "{{ containerd_extract_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+
+- name: Ensure containerd installation directory exists
+  ansible.builtin.file:
+    path: /usr/local/bin
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Download pinned containerd release archive
+  ansible.builtin.get_url:
+    url: >-
+      https://github.com/containerd/containerd/releases/download/v{{ containerd_version }}/{{ containerd_archive_name }}
+    dest: "{{ containerd_download_dir }}/{{ containerd_archive_name }}"
+    checksum: "sha256:{{ containerd_archive_sha256 }}"
+    owner: root
+    group: root
+    mode: '0600'
+
+- name: Download pinned containerd checksum file
+  ansible.builtin.get_url:
+    url: >-
+      https://github.com/containerd/containerd/releases/download/v{{ containerd_version }}/{{ containerd_archive_name }}.sha256sum
+    dest: "{{ containerd_download_dir }}/{{ containerd_archive_name }}.sha256sum"
+    checksum: "sha256:{{ containerd_checksum_sha256 }}"
+    owner: root
+    group: root
+    mode: '0600'
+
+- name: Verify containerd release checksum
+  ansible.builtin.command:
+    argv:
+      - sha256sum
+      - --check
+      - "{{ containerd_archive_name }}.sha256sum"
+    chdir: "{{ containerd_download_dir }}"
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Inspect staged containerd binaries
+  ansible.builtin.stat:
+    path: "{{ containerd_extract_dir }}/{{ item }}"
+  loop: "{{ containerd_binaries }}"
+  register: containerd_staged_binaries
+  changed_when: false
+
+- name: Extract containerd binaries when staging is incomplete
+  ansible.builtin.unarchive:
+    src: "{{ containerd_download_dir }}/{{ containerd_archive_name }}"
+    dest: "{{ containerd_extract_dir }}"
+    remote_src: true
+    extra_opts:
+      - --strip-components=1
+  when:
+    - not ansible_check_mode
+    - >-
+      (
+        containerd_staged_binaries.results
+        | selectattr('stat.exists', 'equalto', false)
+        | list
+        | length
+      ) > 0
+
+- name: Install containerd binaries
+  ansible.builtin.copy:
+    src: "{{ containerd_extract_dir }}/{{ item }}"
+    dest: "/usr/local/bin/{{ item }}"
+    remote_src: true
+    owner: root
+    group: root
+    mode: '0755'
+    backup: true
+  loop: "{{ containerd_binaries }}"
+  when: not ansible_check_mode
+
+- name: Read installed containerd version
+  ansible.builtin.command:
+    argv:
+      - /usr/local/bin/containerd
+      - --version
+  register: containerd_installed_version
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Verify installed containerd version
+  ansible.builtin.assert:
+    that:
+      - >-
+        (' v' ~ containerd_version ~ ' ')
+        in (' ' ~ containerd_installed_version.stdout ~ ' ')
+    fail_msg: "Unexpected containerd version installed."
+  when: not ansible_check_mode

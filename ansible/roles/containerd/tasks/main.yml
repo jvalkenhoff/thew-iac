@@ -1,3 +1,6 @@
 ---
 - name: Install runc
   ansible.builtin.import_tasks: runc.yml
+
+- name: Install containerd binaries
+  ansible.builtin.import_tasks: containerd.yml
