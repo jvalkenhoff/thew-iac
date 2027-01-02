@@ -4,3 +4,6 @@
 
 - name: Enable kernel auditing
   ansible.builtin.import_tasks: auditd.yml
+
+- name: Configure audit retention and failure behavior
+  ansible.builtin.import_tasks: audit_retention.yml
