@@ -1,0 +1,108 @@
+---
+- name: Ensure runc installation directory exists
+  ansible.builtin.file:
+    path: /usr/local/sbin
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Inspect installed runc binary
+  ansible.builtin.stat:
+    path: /usr/local/sbin/runc
+    get_checksum: true
+    checksum_algorithm: sha256
+  register: containerd_runc_installed
+
+- name: Install verified runc when required
+  when:
+    - not ansible_check_mode
+    - >-
+      not (
+        containerd_runc_installed.stat.isreg | default(false)
+        and
+        containerd_runc_installed.stat.checksum | default('')
+        == containerd_runc_sha256
+      )
+  block:
+    - name: Ensure temporary binaries directory exists
+      ansible.builtin.file:
+        path: "{{ containerd_download_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+
+    - name: Download pinned runc binary
+      ansible.builtin.get_url:
+        url: >-
+          https://github.com/opencontainers/runc/releases/download/v{{ containerd_runc_version }}/runc.amd64
+        dest: "{{ containerd_download_dir }}/runc.amd64"
+        checksum: "sha256:{{ containerd_runc_sha256 }}"
+        owner: root
+        group: root
+        mode: '0600'
+
+    - name: Download runc checksum manifest
+      ansible.builtin.get_url:
+        url: >-
+          https://github.com/opencontainers/runc/releases/download/v{{ containerd_runc_version }}/runc.sha256sum
+        dest: "{{ containerd_download_dir }}/runc.sha256sum"
+        owner: root
+        group: root
+        mode: '0600'
+
+    - name: Verify runc release checksum
+      ansible.builtin.command:
+        argv:
+          - sha256sum
+          - --check
+          - --ignore-missing
+          - runc.sha256sum
+        chdir: "{{ containerd_download_dir }}"
+      register: containerd_runc_checksum_result
+      changed_when: false
+
+    - name: Assert runc checksum verification succeeded
+      ansible.builtin.assert:
+        that:
+          - "'runc.amd64: OK' in containerd_runc_checksum_result.stdout"
+        fail_msg: "runc checksum verification failed."
+
+    - name: Install verified runc binary
+      ansible.builtin.copy:
+        src: "{{ containerd_download_dir }}/runc.amd64"
+        dest: /usr/local/sbin/runc
+        remote_src: true
+        owner: root
+        group: root
+        mode: '0755'
+        backup: true
+
+- name: Ensure installed runc permissions
+  ansible.builtin.file:
+    path: /usr/local/sbin/runc
+    state: file
+    owner: root
+    group: root
+    mode: '0755'
+  when:
+    - not ansible_check_mode or containerd_runc_installed.stat.exists
+
+- name: Read installed runc version
+  ansible.builtin.command:
+    argv:
+      - /usr/local/sbin/runc
+      - --version
+  register: containerd_runc_version_result
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Verify installed runc version
+  ansible.builtin.assert:
+    that:
+      - >-
+        containerd_runc_version_result.stdout_lines[0]
+        == 'runc version ' ~ containerd_runc_version
+    fail_msg: "Unexpected runc version installed."
+  when: not ansible_check_mode

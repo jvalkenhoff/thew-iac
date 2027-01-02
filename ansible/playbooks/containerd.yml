@@ -1,0 +1,7 @@
+---
+- name: Configure Debian container runtime
+  hosts: lab
+  become: true
+
+  roles:
+    - containerd
