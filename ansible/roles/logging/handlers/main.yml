@@ -18,3 +18,8 @@
   ansible.builtin.systemd_service:
     name: auditd.service
     state: restarted
+
+- name: Load node audit policy
+  ansible.builtin.command:
+    cmd: augenrules --load
+  changed_when: false

@@ -7,3 +7,6 @@
 
 - name: Configure audit retention and failure behavior
   ansible.builtin.import_tasks: audit_retention.yml
+
+- name: Configure focused node audit policy
+  ansible.builtin.import_tasks: audit_rules.yml

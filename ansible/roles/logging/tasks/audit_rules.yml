@@ -1,0 +1,171 @@
+---
+- name: Inspect active audit subsystem
+  ansible.builtin.command:
+    cmd: auditctl -s
+  register: logging_audit_status_before
+  changed_when: false
+  check_mode: false
+
+- name: Ensure audit rules are not immutable
+  ansible.builtin.assert:
+    that:
+      - >-
+        logging_audit_status_before.stdout is not
+        search('(?m)^enabled\s+2\s*$')
+    fail_msg: >-
+      Audit rules are immutable until reboot.
+      Do not attempt to replace the running policy.
+
+- name: Read intended audit policy
+  ansible.builtin.set_fact:
+    logging_audit_policy_source: >-
+      {{ lookup('ansible.builtin.template', '10-hardening.rules.j2') }}
+
+- name: Read intended audit policy
+  ansible.builtin.set_fact:
+    logging_audit_watch_paths: >-
+      {{
+        logging_audit_policy_source |
+        regex_findall('(?m)^-w[ \t]+([^ \t]+)')
+      }}
+    logging_audit_required_keys: >-
+      {{
+        logging_audit_policy_source |
+        regex_findall('(?m)-k[ \t]+([a-z0-9-]+)[ \t]*$') |
+        unique | list
+      }}
+
+- name: Inspect audit watch paths
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop: "{{ logging_audit_watch_paths }}"
+  register: logging_audit_path_checks
+
+- name: Require audit watch paths to exist
+  ansible.builtin.assert:
+    that:
+      - item.stat.exists
+    fail_msg: "Audit watch path does not exist: {{ item.item }}"
+  loop: "{{ logging_audit_path_checks.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Discover active audit rule snippets
+  ansible.builtin.find:
+    paths: /etc/audit/rules.d
+    patterns: '*.rules'
+    file_type: file
+  register: logging_audit_existing_rules
+
+- name: Refuse unexpected existing audit rules
+  ansible.builtin.assert:
+    that:
+      - >-
+        (
+          logging_audit_existing_rules.files |
+          map(attribute='path') |
+          map('basename') |
+          list |
+          difference(['audit.rules', '10-hardening.rules'])
+        ) | length == 0
+    fail_msg: >-
+      Unexpected audit rule files exist.
+      Review and migrate them before enabling this policy.
+
+- name: Ensure disabled audit rule directory exists
+  ansible.builtin.file:
+    path: /etc/audit/rules.d-disabled
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+
+- name: Inspect Debian default audit rule file
+  ansible.builtin.stat:
+    path: /etc/audit/rules.d/audit.rules
+  register: logging_audit_default_rules
+
+- name: Inspect archived Debian audit rule file
+  ansible.builtin.stat:
+    path: /etc/audit/rules.d-disabled/audit.rules
+  register: logging_audit_archived_rules
+
+- name: Protect existing audit rule archive
+  ansible.builtin.assert:
+    that:
+      - >-
+        not (
+          logging_audit_default_rules.stat.exists and
+          logging_audit_archived_rules.stat.exists
+        )
+    fail_msg: >-
+      Both active and archived Debian audit rules exist.
+      Resolve the collision before continuing.
+
+- name: Archive Debian default audit rule snippet
+  ansible.builtin.command:
+    argv:
+      - mv
+      - --
+      - /etc/audit/rules.d/audit.rules
+      - /etc/audit/rules.d-disabled/audit.rules
+  when:
+    - not ansible_check_mode
+    - logging_audit_default_rules.stat.exists
+  notify: Load node audit policy
+  changed_when: false
+
+- name: Deploy focused node audit policy
+  ansible.builtin.template:
+    src: 10-hardening.rules.j2
+    dest: /etc/audit/rules.d/10-hardening.rules
+    owner: root
+    group: root
+    mode: '0640'
+    backup: true
+  notify: Load node audit policy
+
+- name: Apply pending audit rule changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Check compiled audit rules
+  ansible.builtin.command:
+    cmd: auditctl -l
+  register: logging_audit_active_rules
+  changed_when: false
+  check_mode: false
+
+- name: Verify required audit keys are loaded
+  ansible.builtin.assert:
+    that:
+      - >-
+        (
+          logging_audit_active_rules.stdout_lines
+          | select(
+              'search',
+              '(?:^|\s)(?:key=|-k\s+)' ~ item ~ '(?:\s|$)'
+            )
+          | list
+          | length
+        ) > 0
+    fail_msg: "Audit key {{ item }} is not loaded."
+  loop: "{{ logging_audit_required_keys }}"
+
+- name: Verify active audit backlog and failure mode
+  ansible.builtin.command:
+    cmd: auditctl -s
+  register: logging_audit_final_status
+  changed_when: false
+  check_mode: false
+
+- name: Assert expected audit kernel settings
+  ansible.builtin.assert:
+    that:
+      - >-
+        logging_audit_final_status.stdout is
+        search('(?m)^backlog_limit\s+8192\s*$')
+      - >-
+        logging_audit_final_status.stdout is
+        search('(?m)^failure\s+1\s*$')
+    fail_msg: "Audit backlog or failure mode differs from policy."
+  when: not ansible_check_mode
